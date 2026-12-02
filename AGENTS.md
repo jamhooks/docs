@@ -9,9 +9,10 @@ designer for Jambonz. Built with Astro + Starlight; deployed to GitHub Pages fro
 `master` (`.github/workflows/deploy.yml`).
 
 Who JamHooks is for, how it is sold and which decisions are still open are in
-`CONTEXT.md` of the workspace repo (`jamhooks/workspace`; `../CONTEXT.md` when this repo
-is cloned there). Read it before writing a page, and never put one of its open decisions
-(the licence of the code, prices, JamHooks Cloud) into the docs.
+`agent-docs/product.md` of the workspace repo (`jamhooks/workspace`;
+`../agent-docs/product.md` when this repo is cloned there). Read it before writing a
+page, and never put one of its open decisions (the licence of the code, prices, JamHooks
+Cloud) into the docs.
 
 ## Commands
 
@@ -71,3 +72,14 @@ the runner is pinned (`ubuntu-24.04`); Dependabot proposes the bumps. Never repl
 with a tag. Node's version is in `.node-version`.
 
 Full Astro docs: https://docs.astro.build. Starlight: https://starlight.astro.build.
+
+## Agent docs
+
+This repo needs nothing beyond this file, so it has no `agent-docs/` folder. What it
+shares with other repos lives in the workspace repo (`jamhooks/workspace`), at
+`../agent-docs/` when this repo is cloned there.
+
+| Doc | Read it before |
+|-----|----------------|
+| `product.md` | Writing any page: who it is for, how JamHooks is sold, the terms. Its open decisions never go into the docs. |
+| `licensing.md` | Documenting the License page or what a check-in sends ("The app side"). Take names from the app's code at the release tag. |

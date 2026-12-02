@@ -114,13 +114,13 @@ with the address it saw, as both examples in
 **4. Build it from a release tag, start it, and check the log:**
 
 ```bash
-git checkout v1.5.0                # the latest release; `git tag` lists them
+git checkout v1.6.0                # the latest release; `git tag` lists them
 docker compose build --build-arg APP_REVISION="$(git rev-parse HEAD)"
 docker compose up -d
 docker compose logs app | grep -E "SECURITY|CONFIG|Editor login|Webhook basic auth"
 ```
 
-The image is named for the release (`jamhooks:1.5.0`) and stays on the host
+The image is named for the release (`jamhooks:1.6.0`) and stays on the host
 when you build the next one, which is what makes a rollback quick
 ([upgrade and rollback](/reference/operations/#upgrade-and-rollback)). The `--build-arg`
 records the commit in it. The container runs with a read-only root filesystem: the
@@ -182,12 +182,12 @@ is in [HARDENING.md](/reference/hardening/).
 The same image runs with plain `docker run`. Pass it the same `.env`:
 
 ```bash
-docker build -t jamhooks:1.5.0 \
-  --build-arg APP_VERSION=1.5.0 --build-arg APP_REVISION="$(git rev-parse HEAD)" .
+docker build -t jamhooks:1.6.0 \
+  --build-arg APP_VERSION=1.6.0 --build-arg APP_REVISION="$(git rev-parse HEAD)" .
 docker run -d --name ivr --restart unless-stopped --stop-timeout 45 \
   --read-only --tmpfs /tmp:size=64m \
   --log-opt max-size=10m --log-opt max-file=5 \
-  -p 127.0.0.1:5001:5001 --env-file .env -v ivr-store:/app/data jamhooks:1.5.0
+  -p 127.0.0.1:5001:5001 --env-file .env -v ivr-store:/app/data jamhooks:1.6.0
 ```
 
 `--env-file` takes each line literally: no quotes, no `${…}`, and no comment after a

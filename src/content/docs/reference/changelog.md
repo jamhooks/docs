@@ -7,9 +7,97 @@ sidebar:
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). How to cut a release is in
-docs/DEVELOPMENT.md.
+the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
+
+## [1.6.0] - 2026-12-02
+
+JamHooks now needs a license key from the JamHooks Portal: until an admin enters one on
+the new **License** page the editor stays locked, while calls to existing webhooks keep
+being answered. The license sets how many webhooks an install may hold (3 on Free). Read
+the Upgrade notes before upgrading: the host needs outbound HTTPS to
+`license.jamhooks.app`.
+
+### Added
+
+- **A license key is required.** Until an admin enters one on the new **License** page,
+  every page of the editor opens on it and the API answers 403; webhooks keep answering
+  calls. Keys come from the JamHooks Portal (https://jamhooks.app), and there is no
+  setting for one: the License page is the only way in. It shows the edition and
+  its state, how many webhooks the license allows and when it expires, the key
+  (masked), the last and next check-in and this install's id (with a Copy button). The
+  admin can change or remove the key in place (removing it asks first, then releases
+  the seat in the portal) and check in with the portal on demand (**Refresh license
+  now**).
+- **The license sets how many webhooks this install may hold.** A Free license allows
+  3; Trial and Pro have no limit. Over the limit, New, Duplicate, Import and Load
+  Example are refused with the reason; existing webhooks keep working, can still be
+  edited and deployed, and are never deleted. A development license is marked on the
+  dashboard and the License page. The dashboard gets a **License** button with the
+  edition and, on Free, the count.
+- **The install checks in with the JamHooks license server**
+  (`https://license.jamhooks.app`, outbound HTTPS) when a key is entered, at every
+  start and then once a day, sending the key, this install's id, the host of
+  `BASE_WEBHOOK_URL` and the release: nothing about flows, calls or callers. The portal's answer is a signed lease, verified with the
+  portal's public key built into the image and trusted offline for 14 days; without one
+  (the portal not reached yet, the license revoked or expired) the Free limits apply.
+  Two files in the store hold it: `.install-id` and `license.json`.
+- **Dependency:** `cryptography` (lease signatures).
+
+### Upgrade notes
+
+- **Enter a license key after upgrading**, or the editor stays on the License page.
+  Calls to existing webhooks are answered meanwhile. The host needs outbound HTTPS to
+  `license.jamhooks.app` for the check-in.
+- **An install with more than 3 webhooks on a Free license keeps them all**, but can't
+  add one until it is under the limit or on a license that allows more.
+
+### Security
+
+- **The runtime base image is refreshed** (`python:3.14-slim-trixie`, built
+  2026-11-24): `zlib1g` 1:1.3.dfsg+really1.3.1-1+deb13u1
+  ([CVE-2026-76844](https://avd.aquasec.com/nvd/cve-2026-76844),
+  [CVE-2026-85091](https://avd.aquasec.com/nvd/cve-2026-85091)), so their entries leave
+  `.trivyignore`. The same image still ships `libzstd1` 1.5.7+dfsg-1, which Debian has
+  fixed in 1.5.7+dfsg-1+deb13u1
+  ([CVE-2026-124851](https://avd.aquasec.com/nvd/cve-2026-124851), HIGH: crafted zstd
+  input can leak memory through the decompressed output) but no rebuilt base image
+  carries yet. Nothing in the app decompresses zstd from outside (its HTTP client,
+  httpx, neither offers nor decodes it), so it is listed in `.trivyignore` with an expiry
+  of 2026-12-15.
+- **soupsieve 4.1.1** (was 2.8.4; [CVE-2026-126190](https://avd.aquasec.com/nvd/cve-2026-126190)
+  and [CVE-2026-126191](https://avd.aquasec.com/nvd/cve-2026-126191), both HIGH). It
+  comes in through python-fasthtml's beautifulsoup4, whose CSS selectors this app doesn't
+  use. On Python 3.11.0 to 3.11.4, which 3.x and 4.x don't support, the lock keeps 2.10;
+  the image runs 3.14.
+
+### Changed
+
+- **The product name is written JamHooks** in the editor's page titles and sign-in page,
+  the docs, the image description and the monitoring: the Grafana folder and dashboard
+  are now *JamHooks* and the alert is *JamHooks unreachable*, so update any silence or
+  notification route that matches the old alert title. Repository, package, image and
+  domain names stay lowercase `jamhooks`, and the `X-Jamhooks-Shed` header is unchanged.
+  The tagline is now "visual call flow designer for Jambonz".
+- **Examples:** `account_lookup`, `priority_routing` and the `data_tools` bench call the
+  JamHooks example API at `https://example.jamhooks.com` (source:
+  [jamhooks/example-api](https://github.com/jamhooks/example-api)), which answers every
+  branch with sample data. They used placeholder hosts and httpbin.org.
+- **Load Example lists the examples by name**, and the chosen one's description shows in
+  full under the menu. Each option used to carry a cut-down description, which made the
+  menu as wide as the screen.
+
+### Removed
+
+- **The user and operator docs moved to https://docs.jamhooks.com** (repository
+  `jamhooks/docs`): building flows, how calls run, the API, configuration, deployment,
+  operations, hardening and personal data are no longer in this repository's `docs/`.
+  What is left (development, the architecture direction and the internals docs) moved to
+  `agent-docs/`.
+- **Docs:** `docs/PLATFORM-HANDOFF.md`, the hosting platform's spec, moved out of this
+  repository, and `docs/refactor-3cx-clone.md`, the completed plan the nested editor was built from,
+  is gone. Both stay in git history.
 
 ## [1.5.0] - 2026-11-12
 

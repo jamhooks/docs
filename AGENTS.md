@@ -83,3 +83,4 @@ shares with other repos lives in the workspace repo (`jamhooks/workspace`), at
 |-----|----------------|
 | `product.md` | Writing any page: who it is for, how JamHooks is sold, the terms. Its open decisions never go into the docs. |
 | `licensing.md` | Documenting the License page or what a check-in sends ("The app side"). Take names from the app's code at the release tag. |
+| `releasing.md` | Publishing the docs for an app release, or changing how the site deploys (a merge to `master` is a production deploy today). |

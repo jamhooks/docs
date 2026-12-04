@@ -9,8 +9,9 @@ upgrades, health checks and logs, monitoring and alerts, capacity and sizing, se
 rotation, and what "one instance" means. First-time setup is in [DEPLOYMENT.md](/reference/deployment/); what the
 app stores and logs about callers is in [PRIVACY.md](/reference/privacy/).
 
-Commands assume the stock docker-compose.yml, run from the
-directory that holds it.
+Commands assume an install made by the installer
+([Deployment](/reference/deployment/#deploying-for-real)) and run as root in its folder,
+`/opt/jamhooks` by default (`cd /opt/jamhooks`), where its `docker-compose.yml` is.
 
 ## One instance per store
 
@@ -232,14 +233,15 @@ a few seconds without service (calls that arrive meanwhile fail), so pick a quie
 moment.
 
 Two scripts do it, and CI runs both against every image it builds, so the procedure
-here is the one that is tested. Run them on the Docker host from the checkout (they
-drive the `docker-compose.yml` beside them, wherever you call them from).
+here is the one that is tested. They are in the install folder's `scripts/` (they drive
+the `docker-compose.yml` beside them, wherever you call them from), and
+`jamhooks backup` runs the first.
 
 **Back up:**
 
 ```bash
-scripts/backup.sh                          # writes ./ivr-store-<date>.tgz
-scripts/backup.sh /var/backups/ivr/ivr-$(date +%F-%H%M).tgz
+jamhooks backup                            # writes backups/jamhooks-<date>-<time>.tgz
+jamhooks backup /var/backups/jamhooks/jamhooks-$(date +%F-%H%M).tgz
 ```
 
 It stops the app, copies the volume, checks the archive reads back whole and starts
@@ -250,14 +252,14 @@ because the store's files belong to the container's user and are owner-only, and
 shell writes the archive. It never overwrites an existing archive and never leaves a
 partial one; any failure exits non-zero, so a scheduler can alert on it.
 
-To schedule it (at a quiet hour, since it stops the app) from cron (`%` must be
-escaped there):
+To schedule it (at a quiet hour, since it stops the app), in root's crontab:
 
 ```cron
-30 3 * * * cd /srv/jamhooks && scripts/backup.sh /var/backups/ivr/ivr-$(date +\%F).tgz
+30 3 * * * /usr/local/bin/jamhooks backup
 ```
 
-Copy the archives off the host, and prune old ones: nothing here does either.
+Copy the archives off the host, and prune old ones: nothing here does either. An update
+adds one to `backups/` too.
 
 **Restore** (replaces everything in the volume):
 
@@ -268,9 +270,10 @@ scripts/restore.sh ivr-store-2026-10-11.tgz
 It checks the archive first (and changes nothing if it isn't a store backup), stops
 the app, unpacks into a staging directory on the volume and swaps it in only once that
 worked (a failed restore leaves the old store as it was) and starts the app again.
-The files get back their owner and modes. **On a new host:** clone the repo, check out
-the release the backup came from, write `.env`, run `scripts/restore.sh <archive>` (it
-creates the volume), then `docker compose up -d`.
+The files get back their owner and modes. **On a new host:** run the installer, put
+back the `.env` you kept from the old host (the archive holds the store, not `.env`),
+run `scripts/restore.sh <archive>` in the install folder, then `docker compose up -d`. A
+newer release reads a store an older one wrote.
 
 Then open the dashboard and check the flows are there. The restore brings back the
 backup's `.sesskey` too, so sign-ins made under any other key end.
@@ -288,32 +291,32 @@ backup, since it carries no version history.
 An upgrade is a new image and a restart. There is **no migration step**: each flow is
 one JSON document, and a newer version reads what an older one wrote.
 
-Each release builds its own local image, **`jamhooks:<version>`** (the
-`image:` in `docker-compose.yml`, bumped in every release), so the one you are running
-stays on the host when you build the next: a rollback needs no rebuild and no
-network. `docker image ls jamhooks` lists them. Deploy from release tags: a
-build of an untagged commit carries the last release's version and replaces that
-release's image.
-
-1. Read [CHANGELOG.md](/reference/changelog/) for the release, including its upgrade notes.
-2. **Back up the volume** (above). It is the only way back if a newer version saves
-   flows an older one doesn't understand.
-3. Build the new version and swap it in:
+1. See what there is, and read [CHANGELOG.md](/reference/changelog/) for the release,
+   including its upgrade notes:
 
    ```bash
-   git fetch --tags && git checkout vX.Y.Z
-   docker compose build --build-arg APP_REVISION="$(git rev-parse HEAD)"
-   docker compose up -d
+   jamhooks update --check            # the release that runs, and the latest
    ```
 
-   The `--build-arg` records the commit in the image, for the app to report; without
-   it the image says `unknown`. `up -d` stops the old container (it gets up to
-   `stop_grace_period` to finish the webhooks it is running) and starts the new one.
-   In between (a few seconds) new calls fail, and a call waiting on a menu or a
-   transfer loses its next step (its resume hook has nowhere to go, or lands on a flow
-   that moved). **Upgrade in a quiet window.**
+2. Upgrade, in a quiet window:
 
-4. Check the startup log:
+   ```bash
+   jamhooks update
+   ```
+
+   It downloads the latest installer from `https://jamhooks.app/install.sh` and runs it,
+   with the download token it keeps: it backs up the store into `backups/` first, pulls
+   the new release's image, replaces the release's files (`docker-compose.yml`,
+   `monitoring/`, `scripts/`; never `.env`), starts it and waits until `/health`
+   answers. If the new release does not become healthy, it puts the release before back
+   and says so.
+
+   The restart stops the old container (it gets up to `stop_grace_period` to finish the
+   webhooks it is running) and starts the new one. In between (a few seconds) new calls
+   fail, and a call waiting on a menu or a transfer loses its next step (its resume hook
+   has nowhere to go, or lands on a flow that moved). **Upgrade in a quiet window.**
+
+3. Check the startup log:
 
    ```bash
    docker compose logs app | grep -E "SECURITY:|Editor login|ERROR"
@@ -325,19 +328,25 @@ release's image.
 **Roll back** to the release you came from:
 
 ```bash
-git checkout vX.Y.W                  # the previous release's tag
-docker compose up -d --no-build      # starts jamhooks:X.Y.W, still on this host
+jamhooks rollback
 ```
 
-If that image has been removed since, `docker compose up -d --build` rebuilds it from
-the checkout. Remove an old image (`docker image rm jamhooks:<version>`)
-only once you are sure you won't go back to it; keep at least the previous one.
+It puts the release before back (its image and its files, kept in `.jamhooks/`) and
+waits until it is healthy; a second `jamhooks rollback` returns to the newer one. The
+image of the release before stays on the host, so a rollback needs no network, unless
+it was removed (`docker image prune -a` does): then `jamhooks update` is the way
+forward.
 
 Flows nobody saved since the upgrade need nothing. A flow *saved* on the newer
 version may use a field or component the older one doesn't know: the older one ignores
 unknown fields (and drops them on its next save of that flow) and treats an unknown
 component type as a raw Jambonz verb. Run **Validate** on such flows, or restore the
-pre-upgrade backup.
+pre-upgrade backup from `backups/`.
+
+**A new download token.** `jamhooks update` uses the token the installer saved. After
+you replace or revoke it in the portal, delete `/opt/jamhooks/.jamhooks/download-token`
+and run the installer in a terminal
+(`curl -fsSL https://jamhooks.app/install.sh | sudo bash`): it asks for the new one.
 
 ## Health and logs
 
@@ -443,7 +452,7 @@ weeks).
    refuses to start without the password rather than come up as `admin`/`admin`; the
    log line says so.
 2. `docker compose up -d`.
-3. Check it, from the checkout, once a minute or two has passed:
+3. Check it, in the install folder, once a minute or two has passed:
 
    ```bash
    GRAFANA_PASSWORD='<the password>' python3 scripts/check_monitoring.py --wait 180
@@ -596,17 +605,17 @@ Two other places hold log lines, on their own terms:
 ### Upgrades, backups and the Docker socket
 
 - **Upgrades.** The four images are pinned by version and digest in
-  `docker-compose.yml`, and Dependabot proposes the bumps (CI's monitoring job runs each
-  one). `git checkout` of a newer release and `docker compose up -d` pulls and starts
-  them; their data volumes carry over.
+  `docker-compose.yml`, which every release brings along (CI's monitoring job runs each
+  bump). `jamhooks update` pulls and starts the release's; their data volumes carry
+  over.
 - **Backups.** `scripts/backup.sh` copies the store, not the monitoring volumes: the logs
-  expire anyway, and the dashboard and rules come from the repo. What you set up in
+  expire anyway, and the dashboard and rules come with the release. What you set up in
   Grafana (contact points, policies, extra users) lives in the `grafanadata` volume;
   note it down, or copy that volume the same way if it would be a chore to redo.
 - **The Docker socket.** Alloy reads the app's log through `/var/run/docker.sock`
   (`DOCKER_SOCKET` for rootless Docker), and whoever controls a process holding that
   socket controls Docker on this host, read-only mount or not. Alloy publishes no port
-  and runs a pinned image with this repo's configuration, read-only; if that trade is
+  and runs a pinned image with the release's configuration, read-only; if that trade is
   still not acceptable, leave the profile off and ship the logs with a forwarding
   logging driver (above).
 

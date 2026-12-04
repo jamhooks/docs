@@ -11,6 +11,60 @@ the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-05
+
+JamHooks installs with an installer now: `curl -fsSL https://jamhooks.app/install.sh |
+sudo bash` on a Linux host with Docker, with the download token from the JamHooks
+Portal's **Downloads** page. It pulls the release's image from the JamHooks registry,
+generates the admin password, and leaves a `jamhooks` command for status, updates,
+rollbacks and backups. Building from the release tag works as before; the Upgrade notes
+say how to move an existing install to the installer.
+
+### Added
+
+- **An installer** (`scripts/install.sh`) and the **`jamhooks` command** it installs
+  (`status`, `update`, `rollback`, `backup`). On a Linux host with Docker and Compose
+  2.24 or newer, it installs JamHooks into `/opt/jamhooks` with the download token from
+  the JamHooks Portal: it pulls the release's image by digest, writes `.env` with
+  a generated admin password so the editor login is on from the start, starts it and
+  waits for `/health`. Run again (or `jamhooks update`), it upgrades: it backs up the
+  store first and goes back to the release before when the new one does not become
+  healthy. The image now carries its compose file, monitoring config and scripts, which
+  the installer copies out next to it. Building from the release tag still works as
+  before.
+- **The image is published, signed, to the JamHooks registry**, where the installer
+  pulls it from. Once every CI job is green, a release tag's image is signed with cosign
+  and pushed, by digest; the release's installer is published with it at
+  `https://jamhooks.app/install.sh`. See agent-docs/deployment-ci.md.
+
+### Upgrade notes
+
+- **An install built from the release tag** upgrades as before: check out `v1.7.0` and
+  build. Nothing changes for it.
+- **To move it to the installer**, keep the old one until the new one works:
+  1. In the old checkout: `scripts/backup.sh` (keep the archive, and keep your `.env`),
+     then `docker compose down` (it keeps the volume).
+  2. Run the installer. It installs into `/opt/jamhooks` and starts JamHooks there.
+  3. Copy your old `.env` over `/opt/jamhooks/.env` (the installer's has new passwords),
+     then, in `/opt/jamhooks`, `scripts/restore.sh <archive>` and `docker compose up -d`.
+     The store comes back whole, license and install id included, so the install keeps
+     its seat in the JamHooks Portal.
+  4. Once it runs, remove the old checkout. Its volume is named after the old folder
+     (`<folder>_storedata`): remove it too, **unless** that folder was also called
+     `jamhooks`, because then it is the volume the new install uses
+     (`jamhooks_storedata`).
+
+### Security
+
+- **Two OpenSSL findings are ignored until the base image is rebuilt.** The runtime base
+  image (`python:3.14-slim-trixie` of 2026-11-27, the newest) ships OpenSSL 3.5.9, which
+  Debian has fixed in 3.5.10-1~deb13u1
+  ([CVE-2026-107494](https://avd.aquasec.com/nvd/cve-2026-107494) and
+  [CVE-2026-124709](https://avd.aquasec.com/nvd/cve-2026-124709), both HIGH: a QUIC
+  peer can exhaust memory). Only OpenSSL's QUIC code is affected, and nothing in the
+  image speaks QUIC (Python's `ssl` module has none), so both are listed in
+  `.trivyignore` with an expiry of 2026-12-18.
+
 ## [1.6.0] - 2026-12-02
 
 JamHooks now needs a license key from the JamHooks Portal: until an admin enters one on

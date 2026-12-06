@@ -26,7 +26,9 @@ to start rather than corrupt it. So:
   independent installation: its editor writes to its copy, and the two drift apart from
   the first save. The call runtime keeps no call state in the app (variables ride on the
   call, see [PRIVACY.md](/reference/privacy/)), but that only means *any* instance could serve a
-  hook; it does not make two stores one.
+  hook; it does not make two stores one. A copy also checks in with the same license,
+  and once both run, the JamHooks Portal locks the editor of one of them
+  ([Copies of an install](/reference/license/#copies-of-an-install)).
 - **Orchestrators: `replicas: 1` and a stop-before-start rollout** (Kubernetes
   `strategy: Recreate`, a `ReadWriteOnce` volume). A rolling update starts the new pod
   while the old one still holds the lock; the new one then fails to start.
@@ -261,7 +263,7 @@ To schedule it (at a quiet hour, since it stops the app), in root's crontab:
 Copy the archives off the host, and prune old ones: nothing here does either. An update
 adds one to `backups/` too.
 
-**Restore** (replaces everything in the volume):
+**Restore** (replaces everything in the volume, except this install's license):
 
 ```bash
 scripts/restore.sh ivr-store-2026-10-11.tgz
@@ -270,10 +272,22 @@ scripts/restore.sh ivr-store-2026-10-11.tgz
 It checks the archive first (and changes nothing if it isn't a store backup), stops
 the app, unpacks into a staging directory on the volume and swaps it in only once that
 worked (a failed restore leaves the old store as it was) and starts the app again.
-The files get back their owner and modes. **On a new host:** run the installer, put
-back the `.env` you kept from the old host (the archive holds the store, not `.env`),
-run `scripts/restore.sh <archive>` in the install folder, then `docker compose up -d`. A
-newer release reads a store an older one wrote.
+The files get back their owner and modes.
+
+**On a volume that already holds a license** (`store/license.json`), the restore keeps
+the volume's own `license.json` and `.install-id` instead of the backup's: the flows,
+their history and the session key come back, and the install stays itself. An older
+backup carries an older lease, and putting it back would make the JamHooks Portal take
+the install for a [copy of itself](/reference/license/#copies-of-an-install). The script
+says so when it does it.
+
+**On a new host** (an empty volume), everything comes back, the license and the install
+id included: run the installer, put back the `.env` you kept from the old host (the
+archive holds the store, not `.env`), run `scripts/restore.sh <archive>` in the install
+folder before entering a key there, then `docker compose up -d`. A newer release reads a
+store an older one wrote. If the old host checked in after the backup was made, the
+portal may refuse the new one as a copy: stop the old one, release the install on the
+portal's **Licenses** page and choose **Refresh license now** on the License page.
 
 Then open the dashboard and check the flows are there. The restore brings back the
 backup's `.sesskey` too, so sign-ins made under any other key end.

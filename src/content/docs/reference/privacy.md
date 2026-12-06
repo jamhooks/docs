@@ -171,11 +171,20 @@ the values of *obscure* environment variables the same way.
 ## What the app sends elsewhere
 
 Besides what flows send (an HTTP Request node's requests, the verbs Jambonz receives),
-the app itself sends one thing: the **license check-in** to the JamHooks Portal's
-license server (`license.jamhooks.app`), when the key is entered, at every start and about once a day. It
-carries the license key, this install's random id, the host name in `BASE_WEBHOOK_URL`
-and the JamHooks version: no caller, call or flow data, and no account names
-([License](/reference/license/#check-ins)).
+the app itself talks to one place: the JamHooks Portal's license server
+(`license.jamhooks.app`), when the key is entered, at every start and about once a day.
+
+- The **license check-in** carries the license key, this install's random id, the host
+  name in `BASE_WEBHOOK_URL`, the JamHooks version and the `nonce` of the last lease (a
+  random value the portal issued, sent back so it can tell copies of a store apart): no
+  caller, call or flow data, and no account names
+  ([License](/reference/license/#check-ins)).
+- After each check-in, `GET /api/v1/latest` asks which release is the newest. It sends
+  nothing but the request itself: no key, no install id, no body
+  ([A newer version](/reference/license/#a-newer-version)).
+
+Like any request, both reach the license server from the host's IP address, with a
+`User-Agent` that names the JamHooks version.
 
 ## The store and backups
 

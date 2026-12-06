@@ -15,7 +15,8 @@ the [quick start](/getting-started/quick-start/) runs the same installer on one 
 
 **1. Install it.** The host needs:
 
-- Linux, with Docker Engine and the Docker Compose plugin, 2.24 or newer;
+- Linux on amd64 (x86-64) or arm64, with Docker Engine and the Docker Compose plugin,
+  2.24 or newer;
 - root: the installer writes to `/opt/jamhooks` and `/usr/local/bin`;
 - outbound HTTPS to `jamhooks.app` (the installer, and every update),
   `license.jamhooks.app` (the registry login, and the license check-ins), the JamHooks

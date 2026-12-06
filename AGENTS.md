@@ -65,6 +65,14 @@ release tag (`app/config.py`, `.env.example`, `monitoring/grafana/provisioning/a
 - Never put real personal data in examples (phone numbers, names, recordings). Use
   placeholders and the `example.com` domain.
 
+## Security checks
+
+`.github/workflows/security.yml` runs CodeQL (the JavaScript and TypeScript, and the
+workflows themselves) and a Trivy scan of every committed file for secrets, on each push
+to `master`, each pull request and weekly. CodeQL's findings are in the Security tab; a
+secret fails the run. How to report a vulnerability: `.github/SECURITY.md`
+(security@jamhooks.com).
+
 ## Pins
 
 Every workflow action is pinned to a full commit SHA with the release in a comment, and

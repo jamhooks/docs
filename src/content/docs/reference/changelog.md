@@ -11,6 +11,65 @@ the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-06
+
+JamHooks runs on arm64 hosts too, has a liveness probe for load balancers, tells the
+admin when a newer release is out, and locks the editor of a copy of an install, while
+calls keep running. `jamhooks update` installs it.
+
+### Added
+
+- **Images for arm64 too.** Every release is one image for both `linux/amd64` and
+  `linux/arm64`, so the installer works the same on an arm64 host (AWS Graviton, an
+  Ampere server, a Raspberry Pi 5 with a 64-bit OS); Docker picks the host's platform.
+
+- **`GET /livez`, a liveness probe** for a load balancer or an orchestrator. It answers
+  200 with the version as long as the process serves requests, and reads and writes
+  nothing, so a store that can't take a save (a 503 on `/health`) is no reason for it to
+  fail. Like `/health` it needs no sign-in or license and answers on any host name.
+  Point liveness probes here, never at `/health`, which stays for alerting.
+
+- **The License page says when a newer JamHooks is out.** A new **Version** line shows
+  the version that runs, and for the admin, once a newer release is published: "JamHooks
+  X.Y.Z is available. Run `jamhooks update` on the server.", with a link to the
+  changelog. The read-only account doesn't see it. JamHooks learns it from the license
+  server after each check-in (`GET https://license.jamhooks.app/api/v1/latest`, which
+  sends nothing but the request itself) and never downloads or installs anything
+  because of it; when the license server can't say, the page shows nothing new.
+
+- **A copy of an install is locked.** Each check-in now sends back a random value
+  (`nonce`) from the last lease, so the JamHooks Portal can tell two running copies of
+  one store apart (a copied volume, or a standby started from a backup). When it refuses
+  this install as a copy, the License page shows **Copy detected** with the portal's
+  message, and the editor and the API are locked as without a key (the API answers
+  `403`). Webhooks keep answering calls and no flow is touched; the log has a `WARNING`.
+  To resolve it, choose which copy runs: to keep this one, stop the other copy, release
+  this install on the JamHooks Portal's **Licenses** page, then choose **Refresh license
+  now** on the License page; to keep the other, stop this one. The lock survives a
+  restart, check-ins go on every hour meanwhile, and the next lease unlocks the editor.
+  Entering the key on a locked copy is refused with the portal's message. A portal that
+  doesn't check copies yet changes nothing.
+
+### Changed
+
+- **`scripts/restore.sh` keeps the install's identity on a store that has a license.**
+  Restoring onto a volume that already holds a license (`store/license.json`) brings
+  back the flows, their history and the session key, but keeps the volume's own
+  `license.json` and `.install-id`, so restoring an older backup on the same host doesn't
+  make the portal take the install for a copy of itself. On a volume without a license
+  (a new host, or after a loss) it restores everything, as before.
+
+### Upgrade notes
+
+- **Update with `jamhooks update`** (or run the installer again). An install built from
+  the release tag checks out `v1.8.0` and builds, as before.
+- **A copy of an install's store now gets locked.** If you run a second instance on a
+  copy of the store (a standby, a test server cloned from production), one of the two is
+  refused at its next check-in and its editor locks (calls keep running): stop the
+  copy, or install it afresh with a store and a license seat of its own. Restoring a backup onto the same install
+  is unaffected; restoring an older backup onto a new host is resolved by releasing the
+  install in the JamHooks Portal (the License reference).
+
 ## [1.7.0] - 2026-12-05
 
 JamHooks installs with an installer now: `curl -fsSL https://jamhooks.app/install.sh |

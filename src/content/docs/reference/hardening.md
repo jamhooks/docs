@@ -32,8 +32,8 @@ stores and logs about callers is in [PRIVACY.md](/reference/privacy/).
   needs it served as a file, or the browser refuses it. Script URLs carry a `?v=` content
   hash, so a browser never runs a cached editor from a previous release.
 - **Request size limit**: bodies over `MAX_REQUEST_BYTES` (1 MiB) are rejected with `413`.
-- **Rate limiting**: per-IP `RATE_LIMIT_PER_MINUTE` on the UI/API (webhooks and `/health`
-  exempt). This is a **per-process** first line of defence; for cross-instance limits and
+- **Rate limiting**: per-IP `RATE_LIMIT_PER_MINUTE` on the UI/API (webhooks, `/health`
+  and `/livez` exempt). This is a **per-process** first line of defence; for cross-instance limits and
   **webhook-flood protection**, front the instance with a gateway (the platform layer).
 - **Global error handler**: unhandled exceptions are logged server-side and return a
   generic error (never a stack trace).

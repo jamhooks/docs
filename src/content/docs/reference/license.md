@@ -7,7 +7,9 @@ sidebar:
 
 JamHooks needs a license key. Until one is entered, every page of the editor opens on
 the **License** page and the API answers `403`. Webhooks that already exist keep
-answering calls: the license never stops a call.
+answering calls: the license never stops a call. The same lock applies when the JamHooks
+Portal finds a second copy of this install running ([Copies of an
+install](#copies-of-an-install)).
 
 ## Get a key
 
@@ -25,7 +27,8 @@ key into the **Key** line (the **From JamHooks Portal › Licenses** link on the
 checks it with the portal straight away:
 
 - A key the portal doesn't know, has revoked, or that is already active on another
-  install is refused on the spot, with the portal's reason. Nothing is saved.
+  install is refused on the spot, with the portal's reason. Nothing is saved. So is the
+  key of an install the portal holds to be a [copy](#copies-of-an-install).
 - If the portal can't be reached, the key is kept and the Free limits apply until a
   check-in gets through.
 
@@ -62,8 +65,12 @@ The install trusts a lease for **14 days** without a check-in, so:
   limits apply until a check-in gets through. Calls are never affected.
 
 A check-in sends the license key, this install's id, the host name in
-`BASE_WEBHOOK_URL` and the JamHooks version: nothing about flows, calls or callers
-([Personal data](/reference/privacy/#what-the-app-sends-elsewhere)).
+`BASE_WEBHOOK_URL`, the JamHooks version and a random value from the last lease (its
+`nonce`, which is how the portal tells [copies](#copies-of-an-install) apart): nothing
+about flows, calls or callers ([Personal
+data](/reference/privacy/#what-the-app-sends-elsewhere)). After each check-in the
+install also asks the license server which release is the newest
+([A newer version](#a-newer-version)).
 
 The License page shows the last check-in, its result and when the next one is due.
 **Refresh license now** (the round arrow on the **Last check-in** line) checks in
@@ -76,16 +83,61 @@ monitoring stack alerts on).
 
 The page lists the license: **Status** (its edition and state, for example
 **Trial · Active**), the key, **Webhooks** (how many the install has, and how many the
-license allows), **Expires**, the last and next check-in, and this install's id (with a
-button to copy it). What **Status** can say:
+license allows), **Expires**, the last and next check-in, this install's id (with a
+button to copy it) and the JamHooks **Version** that runs. What **Status** can say:
 
 | Badge | Meaning | Limits |
 |---|---|---|
 | No key | No key has been entered: the editor is locked | Nothing new |
+| Copy detected | The portal found another copy of this install running: the editor is locked ([Copies of an install](#copies-of-an-install)) | Nothing new |
 | Active | The portal confirmed the license | The license's |
 | Not confirmed | The portal hasn't confirmed the key yet, or has revoked it | Free |
 | Expired | The license has run out | Free |
 | Not checked in | No check-in has got through for 14 days | Free, until one does |
+
+## Copies of an install
+
+The key, the last lease and the install's id live in the store volume, so a copy of the
+volume (a copied disk, a standby started from a backup) checks in as the same install.
+To tell copies apart, every lease carries a new random value that the install sends back
+at its next check-in. Two copies running at once soon disagree on it, and from then on
+the portal refuses one of them as a copy. Which one can't be known in advance: either
+may check in first.
+
+On the refused install:
+
+- **Status** reads **Copy detected**, with the portal's message and what to do. The
+  editor and the API are locked as without a key (every page opens on the License page
+  and the API answers `403`), and the log has a `WARNING`.
+- Webhooks keep answering calls, and no flow is changed or deleted.
+- The lock stays across restarts. The install keeps checking in every hour, and a
+  check-in that brings a lease unlocks it.
+- Entering the key again is refused with the portal's message.
+
+To resolve it, choose which copy runs:
+
+- **To keep this install:** stop the other copy, release this install on the portal's
+  **Licenses** page (an owner or admin of the company), then choose **Refresh license
+  now** on the License page. The next install to check in takes the seat.
+- **To keep the other copy:** stop this one.
+
+The portal shows the refusal on the install's activation for 48 hours after the last
+one, so the mark clears itself once the copy stops. One install per store is the only
+supported setup ([One instance per store](/reference/operations/#one-instance-per-store)).
+
+## A newer version
+
+After each check-in, the install asks the license server which release of JamHooks is
+the newest. When it is higher than the one that runs, the License page's **Version**
+line says, for the admin:
+
+> JamHooks X.Y.Z is available. Run `jamhooks update` on the server.
+
+The version links to the [changelog](/reference/changelog/). The read-only account
+doesn't see it. JamHooks never downloads or installs anything because of it: updating
+is `jamhooks update` on the host ([Upgrade and
+rollback](/reference/operations/#upgrade-and-rollback)). When the license server can't
+be asked, the page stays as it was and the next check-in asks again.
 
 ## Moving the key to another install
 
@@ -98,4 +150,7 @@ the new one.
 
 The key, the last lease and this install's id live in the store volume (`license.json`
 and `.install-id`), so a [backup](/reference/operations/#backup-and-restore) carries
-them: a restored volume is the same install, with the same key.
+them. Restored on a new host (an empty volume), the backup brings them back: it is the
+same install, with the same key. Restored onto a volume that already holds a license,
+the volume keeps its own (the flows come back, the install stays itself), so restoring
+an older backup on the same host doesn't make it a copy of itself.

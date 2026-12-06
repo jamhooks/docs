@@ -359,6 +359,12 @@ The image's `HEALTHCHECK` polls it every 30 s, and `docker ps` shows the contain
 `healthy` or `unhealthy`. Docker and compose only **report** that: neither restarts an
 unhealthy container (`restart: unless-stopped` acts only when the process exits).
 
+**Liveness.** `GET /livez` answers `200` (with the version) as long as the app serves
+requests, and reads and writes nothing. A store that can't take a write is a `503` on
+`/health` and still a `200` here. Like `/health`, it needs no sign-in and no license, is
+not rate-limited and answers on any host name. Point a load balancer's health check or
+an orchestrator's liveness probe at it.
+
 **`/health` is for alerting a human, not for restarting the app.** A store that can't
 take a write means saves fail; it doesn't mean calls do. A webhook writes nothing to
 answer a call (it reads the compiled flow, which the app also keeps in memory), so an
@@ -376,9 +382,9 @@ starts. So:
 - **Don't restart on it**: no cron job or systemd timer that restarts an `unhealthy`
   container, no watchdog container such as `autoheal`.
 - **Under an orchestrator, keep the store out of its probes.** A liveness probe on
-  `/health` is that restart, automated. If you want a liveness probe, make it a TCP
-  check on port 5001 (Kubernetes `tcpSocket`), which fails only when nothing is
-  listening. Don't make `/health` the readiness probe either: there is exactly one
+  `/health` is that restart, automated. Make the liveness probe `GET /livez` (or a TCP
+  check on port 5001, Kubernetes `tcpSocket`), which fails only when the app no longer
+  answers. Don't make `/health` the readiness probe either: there is exactly one
   instance ([One instance per store](#one-instance-per-store)), and failing readiness
   takes the only instance out of the Service, so the calls it could still answer reach
   nothing. Docker Swarm *does* act on the image's `HEALTHCHECK` (it replaces an

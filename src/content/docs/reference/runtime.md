@@ -115,8 +115,8 @@ the Disconnect handler the call-status hook runs after its Call Status handler. 
 as a whole therefore answers within about 8 s. Raising the budget above ~9 s buys nothing,
 because Jambonz has stopped waiting. A shed hook that a caller is listening to answers
 with a short apology and a hangup; the disconnect/call-status notifications answer `503`.
-Every shed answer carries the header `X-Jamhooks-Shed: 1`, which is how the load test
-([OPERATIONS.md](/reference/operations/#capacity-and-sizing)) counts them.
+Every shed answer carries the header `X-Jamhooks-Shed: 1`, so a client or a load test can
+tell them apart ([capacity and sizing](/reference/operations/#capacity-and-sizing)).
 
 ## Logging
 

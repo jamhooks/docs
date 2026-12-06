@@ -639,106 +639,15 @@ on yours; a number from another machine doesn't transfer. Two things run out:
 **Slots needed ≈ hook rate × hook duration.** A flow whose lookup API answers in 0.5 s,
 at 10 calls a second, keeps 5 slots busy on average for the lookups alone. Calls arrive
 at random, so the slots have to cover the bursts, not the average: shedding is the
-classic loss system, and the Erlang B formula says how many slots keep it under a target
-(the load test does the sum).
+classic loss system, and the Erlang B formula says how many slots keep it under a target.
 
-### Running the load test
-
-`scripts/load_test.py` plays Jambonz at an instance: whole calls (the inbound hook,
-each continuation the app hands back, the call's status events, and the other leg's for
-a transfer) with Jambonz's payloads and signature, arriving at the rate you set whether
-or not the instance keeps up (as callers do). Point it at **your own** instance, at a
-quiet time or on a staging copy: every call runs the flow for real. From a checkout of
-the release you run (`uv sync` once):
-
-```bash
-set -a; . ./.env; set +a      # WEBHOOK_SECRET, AUTH_ADMIN_* for the script
-uv run python scripts/load_test.py --url http://127.0.0.1:5001 --import \
-    --rate 5,10,20,40 --step-seconds 30 --slots 100
-```
-
-- `--import` signs in as the admin and imports the bundled flow,
-  `scripts/load_test_flow.json`, as `loadtest/ivr` (a
-  flow of that name already there is left alone). Or import the file in the editor
-  yourself. Delete it when you are done.
-- That flow is a greeting, a menu, an account number, an HTTP lookup, a Conditional on
-  the answer and a transfer: four caller-facing hooks per call, the lookup in the third.
-  Its URL is the `LOADTEST_API_URL` env var, which the script sends on the first hook,
-  pointing at its own **built-in upstream**; `--upstream-delay 0.5` makes that a slow API.
-  The app must be able to reach it. In Docker, the container's `127.0.0.1` is the
-  container itself, so listen on the host and give the flow the host's address on the
-  container's network:
-
-  ```bash
-  GW=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' \
-       "$(docker compose ps -q app)")
-  uv run python scripts/load_test.py … --upstream-bind 0.0.0.0:8099 \
-      --upstream-url "http://$GW:8099"
-  ```
-
-  (and allow that port from the Docker network in the host's firewall). The probe call
-  says so if the lookup never arrived.
-- **Your own flow**: `--flow acme/main`, what the caller enters at each gather with
-  `--input` (`--input 1,1234 --input 2` alternates two kinds of call), its env values with
-  `--env NAME=VALUE`. Every transfer ends `--dial-status completed` unless you say
-  otherwise. Its HTTP Request nodes call their real APIs, at the test's rate.
-- `--slots` is your `WEBHOOK_MAX_CONCURRENCY`; the report compares against it.
-- Run the load generator on another machine if you can. On the same host it takes CPU
-  from the app, and the report says when it fell behind.
-- `--secret` and `--basic-auth` default to `WEBHOOK_SECRET` and
-  `WEBHOOK_BASIC_AUTH_*` from the environment, the sign-in for `--import` to
-  `AUTH_ADMIN_*`, hence the `set -a` line, which keeps them out of your shell history
-  (a value in `.env` with a space in it needs quotes for the shell to read it).
-
-Before the measured run it places one probe call and stops (exit status `2`) if that
-didn't complete, saying why: a refused signature, an unknown flow (the unavailable
-message), no answer. Ctrl-C ends a run early and still reports what finished.
-
-### Reading the report
-
-Each step reports the calls placed against the rate offered, how many completed, and
-why the others failed; the hooks per second and how many were **open** (sent and not
-yet answered, on average and at the peak) against the slots; and a table per hook kind:
-
-| Column | Means |
-|--------|-------|
-| p50 … max | How long the load generator waited for the answer |
-| `shed` | Answered by the load shedding. Every shed answer carries `X-Jamhooks-Shed: 1`, so this counts right whatever `CALLER_BUSY_MESSAGE` says, or if it is empty |
-| `>10s` | Answered after Jambonz stops waiting (about 10 s): on a real call, that call failed |
-| `non-200` | Any other refusal: `403` is the signature, `401` basic auth |
-| `unavail` | The unavailable message: the flow is unknown or doesn't compile |
-| `errors` | No answer at all (refused connection, timeout) |
-
-Then **What it suggests**, which reads the steps for three patterns:
-
-- **Shedding began at step N.** The slots ran out. Look at the app's CPU during that step
-  (`docker stats`): well short of one core, the slots were waiting (on an API, usually),
-  so raise `WEBHOOK_MAX_CONCURRENCY`; the report says to about how many (Erlang B, for
-  fewer than 1 hook in 1,000 shed at that rate). Near one core, see the next point.
-- **Hooks queued in front of the slots.** Latency rose far above the first step's, or
-  more hooks were open than there are slots: the process was out of CPU. Raising
-  `WEBHOOK_MAX_CONCURRENCY` won't help; the step before is roughly what the instance
-  takes of this flow. A faster core, or less work per hook, raises it.
-- **Slow.** Caller-facing p95 over 5 s, or answers after 10 s: whatever the slots, the
-  flow's API is too slow. At `MAX_HOOK_SECONDS` (8 s) the call goes to the Error handler.
-
-And a **sizing** line from the busiest step that ran clean: how long one call held a slot
-in all (its hooks' durations added up), so how many slots a rate keeps busy on average and
-how many cover its bursts. `--size-for 12` adds the same for 12 calls a second, your
-busiest hour's rate.
-
-**When to change `WEBHOOK_MAX_CONCURRENCY`.** Raise it when the test sheds with CPU to
-spare (flows that wait on slow APIs) to the number the report gives for your busiest
-hour. A slot is a worker thread that mostly waits, so a few hundred cost little. Don't
+**When to change `WEBHOOK_MAX_CONCURRENCY`.** Raise it when hooks are shed while the app
+has CPU to spare (`docker stats` during a busy hour well short of one core: flows that
+wait on slow APIs), to cover your busiest hour's bursts. A slot is a worker thread that mostly waits, so a few hundred cost little. Don't
 raise it to cure latency that rose with nothing shed: those hooks were waiting for the
 CPU, not for a slot. Lowering it buys no capacity; it only makes the instance shed
 sooner. In production, the *Webhooks shed* alert and the `Shedding webhook` log line are
 the sign that the sizing no longer fits.
-
-For a gate (a pre-release check, say), run one fixed rate: the exit status is `0` when
-at most `--max-failed-pct` (default 1%) of the calls failed (and, with `--max-p99-ms`,
-the caller-facing p99 stayed under it), `1` when not, and `2` when the test couldn't
-run.
 
 ## Rotation
 

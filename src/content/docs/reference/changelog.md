@@ -11,6 +11,43 @@ the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-15
+
+A security update: the runtime image's base is refreshed, which fixes HIGH findings in
+glibc, zstd and OpenSSL, and multidict moves to its fixed release. Running from source
+now needs Python 3.11.5 or later. `jamhooks update` installs it; nothing to change in
+your `.env`.
+
+### Security
+
+- **The runtime base image is refreshed** (`python:3.14-slim-trixie`, built
+  2026-12-08): glibc 2.41-12+deb13u6
+  ([CVE-2026-136270](https://avd.aquasec.com/nvd/cve-2026-136270), HIGH: privilege
+  escalation in programs that run with raised privileges, through `OUTPUT_CHARSET`),
+  `libzstd1` 1.5.7+dfsg-1+deb13u1
+  ([CVE-2026-124851](https://avd.aquasec.com/nvd/cve-2026-124851)) and OpenSSL
+  3.5.10-1~deb13u1 ([CVE-2026-107494](https://avd.aquasec.com/nvd/cve-2026-107494),
+  [CVE-2026-124709](https://avd.aquasec.com/nvd/cve-2026-124709)). The last three
+  leave `.trivyignore`, which now ignores nothing. The build stage's uv image moves
+  with it (digest 7e6ab7c5).
+- **multidict 6.9.1** (was 6.7.1;
+  [CVE-2026-104874](https://avd.aquasec.com/nvd/cve-2026-104874): a reference leak in
+  the items view of `MultiDict` and `CIMultiDict`). It comes in through aiohttp, which
+  the Jambonz SDK's clients use.
+
+### Changed
+
+- **Running from source needs Python 3.11.5 or later** (was 3.11). soupsieve 3.x and
+  4.x don't support 3.11.0 to 3.11.4, so the lock kept soupsieve 2.10 for them
+  ([CVE-2026-126190](https://avd.aquasec.com/nvd/cve-2026-126190) and
+  [CVE-2026-126191](https://avd.aquasec.com/nvd/cve-2026-126191), both HIGH, and
+  [CVE-2026-126193](https://avd.aquasec.com/nvd/cve-2026-126193)); now every install
+  gets 4.1.1. The image runs Python 3.14 and already had 4.1.1.
+- **Dependencies**: python-fasthtml 0.15.1 (was 0.14.23), pydantic 2.14.4 (was 2.14.3),
+  httpx 0.29.0 (was 0.28.1). The monitoring profile's images: Prometheus v3.17.0, Alloy
+  v1.22.1, Grafana 13.4.0. Development: playwright 1.65.3, and CI's `setup-uv` v10.4.2,
+  `setup-node` v7.2.0 and `configure-aws-credentials` v6.3.2 pins.
+
 ## [1.8.0] - 2026-12-06
 
 JamHooks runs on arm64 hosts too, has a liveness probe for load balancers, tells the

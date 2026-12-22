@@ -11,6 +11,30 @@ the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-22
+
+A security update: orjson, which has published vulnerabilities and no fixed release, is
+no longer part of JamHooks. `jamhooks update` installs it; nothing to change in your
+`.env`.
+
+### Security
+
+- **orjson is gone**; flows and the license are read and written with Python's own JSON
+  library. orjson 3.13.0, its newest release and the one JamHooks had, has four
+  published vulnerabilities, and no release fixes them:
+  [CVE-2026-120506](https://nvd.nist.gov/vuln/detail/CVE-2026-120506) (critical),
+  [CVE-2026-111182](https://nvd.nist.gov/vuln/detail/CVE-2026-111182) and
+  [CVE-2026-111186](https://nvd.nist.gov/vuln/detail/CVE-2026-111186) (high), and
+  [CVE-2026-111189](https://nvd.nist.gov/vuln/detail/CVE-2026-111189) (medium). JamHooks
+  used it only for the files in its own store, never for a webhook or an API request.
+  The files keep their format, so an upgrade and a rollback both read them.
+
+### Fixed
+
+- **Saving a flow with half of a character in a text** (an unpaired surrogate, from a
+  tool that cut an emoji in two) answers 422 with the reason, not a 500, and **a whole
+  number of more than 64 bits** is stored exactly instead of answering 500.
+
 ## [1.8.2] - 2026-12-22
 
 A security update: the runtime image's base is refreshed, which fixes a HIGH finding in

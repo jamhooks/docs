@@ -11,6 +11,28 @@ the app repository's agent-docs/DEVELOPMENT.md.
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-22
+
+A security update: the runtime image's base is refreshed, which fixes a HIGH finding in
+shadow, and cryptography and python-fasthtml move to their latest releases. `jamhooks
+update` installs it; nothing to change in your `.env`.
+
+### Security
+
+- **The runtime base image is refreshed** (`python:3.14-slim-trixie`, built
+  2026-12-19): shadow 1:4.17.5-0+deb13u1
+  ([CVE-2026-150246](https://avd.aquasec.com/nvd/cve-2026-150246), HIGH: a privileged
+  process that passes attacker-controlled text to `usermod` can be made to overwrite the
+  password file). JamHooks was not exposed: nothing in the image runs an account tool,
+  and the app runs as an unprivileged user. The build stage's uv image moves with it
+  (digest e77ac878).
+
+### Changed
+
+- **Dependencies**: cryptography 51.0.1 (was 50.0.2), python-fasthtml 0.15.3 (was
+  0.15.1). The monitoring profile's images: Alloy v1.23.0 (was v1.22.1). Development:
+  playwright 1.66.0, ruff 0.17.7.
+
 ## [1.8.1] - 2026-12-15
 
 A security update: the runtime image's base is refreshed, which fixes HIGH findings in
